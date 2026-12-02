@@ -28,7 +28,7 @@ mkdir -p "$out"
 
 curl -fsSL "$RC67_ZIP_URL" -o "$work/rc67.zip"
 [[ "$(sum "$work/rc67.zip" | cut -d' ' -f1)" == "$RC67_ZIP_SHA256" ]] || { echo "rc.67 download has the wrong hash" >&2; exit 1; }
-member="$(unzip -Z1 "$work/rc67.zip" | grep -i '/maxpayne2vr\.asi$\|^maxpayne2vr\.asi$' | head -n 1)"
+member="$(unzip -Z1 "$work/rc67.zip" | grep -i -E -m 1 '(^|/)maxpayne2vr\.asi$' || true)"
 [[ -n "$member" ]] || { echo "no maxpayne2vr.asi in the rc.67 zip" >&2; exit 1; }
 unzip -p "$work/rc67.zip" "$member" > "$work/maxpayne2vr.asi"
 
