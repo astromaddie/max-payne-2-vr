@@ -2,13 +2,25 @@
 
 Max Payne 2 VR runs on the Steam Frame, standalone, as the normal Steam game. The mod is evilSheep's PC VR mod and I didn't change it. Proton 11.0 (ARM64) runs the Windows game and the mod, FEX emulates the 32-bit x86 code, and DXVK draws through Vulkan.
 
-The Frame files aren't part of the official release. They're on the [`steam-frame-support`](https://github.com/astromaddie/max-payne-2-vr/tree/steam-frame-support) branch of this fork, under `steam-frame/`:
+The Frame files aren't part of evilSheep's official release. They have their own [release for the Frame](https://github.com/astromaddie/max-payne-2-vr/releases/tag/frame-v0.1.0), and the source is on the [`steam-frame-support`](https://github.com/astromaddie/max-payne-2-vr/tree/steam-frame-support) branch of this fork, under `steam-frame/`:
 
 - a small `KERNEL32` facade, `mp2vrcmp.dll`, and a patcher that points your own copy of `maxpayne2vr.asi` at it. Under Proton on ARM64 the mod otherwise doesn't install its hooks
 - a script that installs Microsoft's D3DX9_43 and D3DCompiler_43 from the redistributable Steam already has, so levels load
 - a launch wrapper for Steam, and an optional library entry
 
-You need:
+### Install
+
+Download `MaxPayne2VR-v0.1.0-SteamFrame-install.zip` from the [Frame release](https://github.com/astromaddie/max-payne-2-vr/releases/tag/frame-v0.1.0). It only holds my Frame files, not the mod. You need your own Steam copy of Max Payne 2 set to Proton 11.0 (ARM64) and run once, plus evilSheep's rc.67 from [its release page](https://github.com/evilSheep/max-payne-2-vr/releases/tag/v0.1.0-rc.67), installed into the game folder as its `LINUX-INSTALLATION.txt` says. Unzip it and run this on the Frame (terminal or SSH):
+
+```sh
+./install-maxpayne2.sh
+```
+
+Or run `./install-maxpayne2.sh --frame steamos@frame.local` from a computer that can SSH to the Frame. It patches your own copy of `maxpayne2vr.asi`, keeps the original next to it, and adds Max Payne 2 VR to your library. Steam restarts once. `--uninstall` puts your original file back. The release notes have the rest.
+
+### Build from source
+
+To build the facade yourself, you need:
 
 - a Steam Frame
 - your own Steam copy of Max Payne 2, English version
@@ -17,7 +29,7 @@ You need:
 
 The facade only works with the rc.67 ASI. Don't share the patched ASI, it's your own local copy.
 
-Follow the [Frame setup guide](https://github.com/astromaddie/max-payne-2-vr/blob/steam-frame-support/docs/STEAM_FRAME_VR.md). The build step for the facade is in the [compat README](https://github.com/astromaddie/max-payne-2-vr/blob/steam-frame-support/steam-frame/compat/README.md).
+The [Frame setup guide](https://github.com/astromaddie/max-payne-2-vr/blob/steam-frame-support/docs/STEAM_FRAME_VR.md) has the details. The build step for the facade is in the [compat README](https://github.com/astromaddie/max-payne-2-vr/blob/steam-frame-support/steam-frame/compat/README.md).
 
 ```sh
 git clone --branch steam-frame-support https://github.com/astromaddie/max-payne-2-vr.git
@@ -31,7 +43,7 @@ What doesn't work well yet:
 - The stereo cutscenes (Shift+F12) don't feel right, so leave them on the flat screen.
 - I haven't tried the German build, levels after Part I, Chapter 1, or other ARM devices.
 
-The mod is evilSheep's, under the terms in [LICENSE.txt](LICENSE.txt). My files in `steam-frame/` are MIT. This is community support and not part of the mod, so please don't ask evilSheep about it. I'm not promising support or releases.
+The mod is evilSheep's, under the terms in [LICENSE.txt](LICENSE.txt). My files in `steam-frame/` are MIT. This is community support and not part of the mod, so please don't ask evilSheep about it. I'm not promising support.
 
 The original PC VR mod README follows.
 
@@ -88,7 +100,7 @@ PSVR2 adaptive triggers use the optional **PSVR2 Toolkit**, installed separately
 
 ## Download and install
 
-Download the mod ZIP from this repository's **Releases** page. The **Code → Download ZIP** button downloads the documentation, not the installer.
+Download the mod ZIP from evilSheep's [Releases page](https://github.com/evilSheep/max-payne-2-vr/releases), the upstream mod's, not the Frame release above. The **Code → Download ZIP** button downloads the documentation, not the installer.
 
 1. Install the game, run it once, then close it.
 2. Extract the entire mod ZIP. Keep the `setup-files` folder beside **Max Payne 2 VR Setup.exe**.
