@@ -53,6 +53,17 @@ class LaunchOptions(unittest.TestCase):
         added = entry.edit_launch_options(text, 12150, entry.wrapper_options(WRAPPER))
         self.assertIn('FOO=1 \\"%s\\" %%command%% -w' % WRAPPER, added)
 
+    def test_replaces_an_existing_wrapper_instead_of_nesting(self):
+        old = "/home/steamos/.local/share/mp2vr/mp2vr-launch.sh"
+        new = "/tmp/mp2vr-test/mp2vr-launch.sh"
+        for existing, expected in (('\\"%s\\" %%command%%' % old, '\\"%s\\" %%command%%' % new),
+                                   ('FOO=1 \\"%s\\" %%command%% -w' % old, 'FOO=1 \\"%s\\" %%command%% -w' % new),
+                                   ('%s %%command%%' % old, '\\"%s\\" %%command%%' % new)):
+            text = CONFIG.replace('"LastPlayed"\t\t"1"', '"LastPlayed"\t\t"1"\n\t\t\t\t\t\t"LaunchOptions"\t\t"%s"' % existing)
+            out = entry.edit_launch_options(text, 12150, entry.wrapper_options(new))
+            self.assertIn('"LaunchOptions"\t\t"%s"' % expected, out)
+            self.assertNotIn(old, out)
+
     def test_unknown_app(self):
         self.assertIsNone(entry.edit_launch_options(CONFIG, 999, entry.wrapper_options(WRAPPER)))
 

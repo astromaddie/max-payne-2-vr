@@ -15,7 +15,13 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 src, out = sys.argv[1], sys.argv[2]
-font_path = sys.argv[3] if len(sys.argv) > 3 else "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf"
+FONTS = ["/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf",
+         "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",
+         "/usr/share/fonts/TTF/DejaVuSansCondensed-Bold.ttf",
+         "/usr/share/fonts/dejavu/DejaVuSansCondensed-Bold.ttf",
+         "/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Bold.ttf",
+         "/usr/share/fonts/liberation/LiberationSansNarrow-Bold.ttf"]
+font_path = sys.argv[3] if len(sys.argv) > 3 else next((f for f in FONTS if os.path.exists(f)), None)
 os.makedirs(out, exist_ok=True)
 
 RED = (220, 32, 39, 255)      # the logo's red
@@ -36,7 +42,8 @@ figure = hero.crop((xs[0], ys[0], xs[-1] + 1, ys[-1] + 1))
 
 def vr_tag(height):
     """A red tag reading VR, outlined like the logo's lettering."""
-    font = ImageFont.truetype(font_path, int(height * 0.98))
+    size = int(height * 0.98)
+    font = ImageFont.truetype(font_path, size) if font_path else ImageFont.load_default(size)
     box = font.getbbox("VR")
     tw, th = box[2] - box[0], box[3] - box[1]
     pad_x, border = int(height * 0.28), max(2, height // 18)

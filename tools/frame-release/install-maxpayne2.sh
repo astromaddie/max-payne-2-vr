@@ -86,7 +86,7 @@ asi="$game_dir/maxpayne2vr.asi"
 backup="$game_dir/$BACKUP_NAME"
 wrapper="$install_dir/mp2vr-launch.sh"
 
-game_running() { pgrep -f 'Max Payne 2 The Fall of Max Payne[\\/]maxpayne2\.exe' >/dev/null 2>&1; }
+game_running() { pgrep -f 'Max Payne 2 The Fall of Max Payne[\\]maxpayne2\.exe' >/dev/null 2>&1; }
 game_running && die "Max Payne 2 is running. Quit it first."
 
 # ---- uninstall ---------------------------------------------------------------
@@ -95,14 +95,33 @@ if ((uninstall)); then
         python3 "$pkg/install-library-entry.py" --uninstall --yes --name "$title" \
             --home-dir "$install_dir/library" --wrapper "$wrapper"
     fi
-    if [[ -f "$backup" ]]; then
-        [[ "$(sha "$backup")" == "$RC67_SHA256" ]] || die "$BACKUP_NAME isn't the rc.67 file, leaving it alone"
-        mv -f "$backup" "$asi"
-        say "Put your original maxpayne2vr.asi back."
+    # find a verified rc.67 original: our backup first, then the rollback folder some setups keep
+    original=""
+    for candidate in "$backup" "$HOME/.local/share/mp2vr/rollback"/*; do
+        [[ -f "$candidate" && ! -L "$candidate" && "$(sha "$candidate")" == "$RC67_SHA256" ]] && { original="$candidate"; break; }
+    done
+    keep_patch=0
+    if [[ -f "$asi" && "$(sha "$asi")" != "$RC67_SHA256" ]] && python3 "$pkg/patch_import.py" inspect --patched "$asi" >/dev/null 2>&1; then
+        if [[ -n "$original" ]]; then
+            cp -p "$original" "$asi.restoring.$$" && mv -f "$asi.restoring.$$" "$asi"
+            say "Put your original maxpayne2vr.asi back."
+        else
+            keep_patch=1
+            say "maxpayne2vr.asi is patched and I couldn't find a verified rc.67 original to put back, so I'm keeping it and mp2vrcmp.dll (removing the DLL would break the game). Install rc.67 over it from $RC67_PAGE and run --uninstall again."
+        fi
     fi
-    rm -f "$game_dir/mp2vrcmp.dll" "$wrapper" "$game_dir/mp2vrcmp-stats.log"
+    [[ -f "$backup" && "$keep_patch" == 0 ]] && rm -f "$backup"
+    if ((keep_patch)); then
+        say "Removed the library entry and launch wrapper settings; the patch stays."
+    else
+        rm -f "$game_dir/mp2vrcmp.dll" "$game_dir/mp2vrcmp-stats.log"
+        if ((library)); then
+            rm -f "$steam_root"/userdata/*/config/shortcuts.vdf.maxpayne2-install.bak "$steam_root"/userdata/*/config/localconfig.vdf.maxpayne2-install.bak
+        fi
+        say "Done. The shader libraries (D3DX9_43.dll, D3DCompiler_43.dll) and the OpenVR loader are still in place; the game doesn't mind them."
+    fi
+    rm -f "$wrapper"
     rmdir "$install_dir" 2>/dev/null || true
-    say "Done. The shader libraries (D3DX9_43.dll, D3DCompiler_43.dll) and the OpenVR loader are still in place; the game doesn't mind them."
     exit 0
 fi
 
@@ -179,14 +198,18 @@ import re, sys
 text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 m = re.search(r'"CompatToolMapping"\s*\{(.*?)\n\s*\}\s*\n\s*\}', text, re.S)
 body = m.group(1) if m else text
-m = re.search(r'"%s"\s*\{\s*"name"\s*"([^"]*)"' % sys.argv[2], body)
-print(m.group(1) if m else "")
+for key, label in ((sys.argv[2], "app"), ("0", "default")):
+    m = re.search(r'"%s"\s*\{\s*"name"\s*"([^"]*)"' % key, body)
+    if m and m.group(1):
+        print(label + ":" + m.group(1))
+        break
 PY
 )"
 echo
-if [[ -n "$tool" ]]; then
-    say "Max Payne 2 is set to the compatibility tool \"$tool\". The tested one is Proton 11.0 (ARM64)."
-else
-    say "Max Payne 2 has no compatibility tool picked. Choose Proton 11.0 (ARM64) under its Properties, Compatibility."
-fi
+case "$tool" in
+    app:*) say "Max Payne 2 is set to the compatibility tool \"${tool#app:}\". The tested one is Proton 11.0 (ARM64)." ;;
+    default:*proton*|default:*Proton*) say "Max Payne 2 uses Steam's default compatibility tool (\"${tool#default:}\"). The tested one is Proton 11.0 (ARM64); pick it under Properties, Compatibility if the game misbehaves." ;;
+    *) say "Check that Max Payne 2 uses Proton 11.0 (ARM64) under its Properties, Compatibility." ;;
+esac
+say "If the game waits at its startup window, pick MP2VR_FirstPerson there once; it won't ask again."
 say "Done. Set the game to 120 Hz in SteamVR's per-app settings if you like, start SteamVR, then launch $title from your library."

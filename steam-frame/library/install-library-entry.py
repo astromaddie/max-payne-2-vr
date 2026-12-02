@@ -23,6 +23,7 @@ game first. shortcuts.vdf is backed up beside itself as shortcuts.vdf.maxpayne2-
 """
 import argparse
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -136,7 +137,7 @@ def user_configs(root):
 
 
 def game_running():
-    return subprocess.run(["pgrep", "-f", r"Max Payne 2 The Fall of Max Payne[\\/]maxpayne2\.exe"],
+    return subprocess.run(["pgrep", "-f", r"Max Payne 2 The Fall of Max Payne[\\]maxpayne2\.exe"],
                           stdout=subprocess.DEVNULL).returncode == 0
 
 
@@ -265,10 +266,11 @@ def edit_launch_options(text, appid, change):
 
 def wrapper_options(wrapper):
     command = '"%s" %%command%%' % wrapper
+    ours = re.compile(r'"[^"]*mp2vr-launch\.sh"|\S*mp2vr-launch\.sh')
 
     def change(old):
-        if wrapper in old:
-            return old
+        if ours.search(old):
+            return ours.sub(lambda m: '"%s"' % wrapper, old, count=1)  # replace, don't nest
         if not old.strip():
             return command
         if "%command%" in old:
