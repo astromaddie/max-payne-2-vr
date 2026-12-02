@@ -1,21 +1,39 @@
 ## Steam Frame
 
-The standalone Frame support is on [`steam-frame-support`](https://github.com/astromaddie/max-payne-2-vr/tree/steam-frame-support).
-This runs the Windows game and VR mod through ARM64 Proton and FEX. The branch adds
-a compatibility DLL, a patcher for your own mod file, shader-library setup and a
-Steam launch wrapper.
+Max Payne 2 VR runs on the Steam Frame, standalone, as the normal Steam game. The mod is evilSheep's PC VR mod and I didn't change it. Proton 11.0 (ARM64) runs the Windows game and the mod, FEX emulates the 32-bit x86 code, and DXVK draws through Vulkan.
 
-Follow the [Frame setup guide](https://github.com/astromaddie/max-payne-2-vr/blob/steam-frame-support/docs/STEAM_FRAME_VR.md)
-and [compatibility DLL build instructions](https://github.com/astromaddie/max-payne-2-vr/blob/steam-frame-support/steam-frame/compat/README.md).
-The documented setup uses the English Steam game and the official rc.67 mod.
-You need your own game and mod files; don't redistribute the patched ASI.
+The Frame files aren't part of the official release. They're on the [`steam-frame-support`](https://github.com/astromaddie/max-payne-2-vr/tree/steam-frame-support) branch of this fork, under `steam-frame/`:
+
+- a small `KERNEL32` facade, `mp2vrcmp.dll`, and a patcher that points your own copy of `maxpayne2vr.asi` at it. Under Proton on ARM64 the mod otherwise doesn't install its hooks
+- a script that installs Microsoft's D3DX9_43 and D3DCompiler_43 from the redistributable Steam already has, so levels load
+- a launch wrapper for Steam, and an optional library entry
+
+You need:
+
+- a Steam Frame
+- your own Steam copy of Max Payne 2, English version
+- the official rc.67 mod release
+- a Linux, macOS or WSL machine with `i686-w64-mingw32-gcc`, once, to build the facade
+
+The facade only works with the rc.67 ASI. Don't share the patched ASI, it's your own local copy.
+
+Follow the [Frame setup guide](https://github.com/astromaddie/max-payne-2-vr/blob/steam-frame-support/docs/STEAM_FRAME_VR.md). The build step for the facade is in the [compat README](https://github.com/astromaddie/max-payne-2-vr/blob/steam-frame-support/steam-frame/compat/README.md).
 
 ```sh
 git clone --branch steam-frame-support https://github.com/astromaddie/max-payne-2-vr.git
 cd max-payne-2-vr
 ```
 
-The original PC VR mod README for `main` follows.
+What doesn't work well yet:
+
+- It doesn't hold 90 fps. At 1800 x 1800 per eye I measured 15.2 ms per frame on average, and the emulated main thread is the limit.
+- The menu pointer sits a bit low against the controller.
+- The stereo cutscenes (Shift+F12) don't feel right, so leave them on the flat screen.
+- I haven't tried the German build, levels after Part I, Chapter 1, or other ARM devices.
+
+The mod is evilSheep's, under the terms in [LICENSE.txt](LICENSE.txt). My files in `steam-frame/` are MIT. This is community support and not part of the mod, so please don't ask evilSheep about it. I'm not promising support or releases.
+
+The original PC VR mod README follows.
 
 ---
 
