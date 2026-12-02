@@ -12,3 +12,5 @@
 *.log
 setup-files/
 MP2VR-Install/
+__pycache__/
+build/

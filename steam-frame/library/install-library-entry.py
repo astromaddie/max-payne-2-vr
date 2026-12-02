@@ -9,6 +9,9 @@ named, VR-flagged door into the same game.
     python3 install-library-entry.py                  add or update the entry
     python3 install-library-entry.py --art-dir DIR    use artwork made by make_art.py
     python3 install-library-entry.py --uninstall      remove it again
+    --name NAME / --home-dir DIR                      another entry name and folder (for testing)
+    --wrapper PATH                                    also make Max Payne 2's launch options
+                                                      "PATH" %command% (see mp2vr-launch.sh)
 
 Artwork: with --art-dir, the files from make_art.py (capsule, header, hero, logo, icon).
 Otherwise make_art.py runs here if Pillow is installed, and failing that Steam's own cached
@@ -16,7 +19,7 @@ Max Payne 2 art is used. Nothing is downloaded, and the art never leaves this ma
 
 Steam reads its non-Steam games only when it starts, so it is closed for the edit and started
 again: on SteamOS (Steam Frame, Steam Deck) by stopping and starting steam.service. Close the
-game first. shortcuts.vdf is backed up beside itself as shortcuts.vdf.bak.
+game first. shortcuts.vdf is backed up beside itself as shortcuts.vdf.maxpayne2-install.bak (one rolling copy).
 """
 import argparse
 import os
@@ -175,6 +178,132 @@ class SteamClosed:
                 subprocess.Popen(["steam"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+# --- localconfig.vdf: launch options (text format) ---------------------------------------
+
+def _tokens(text):
+    """Yields (kind, start, end, value) for quoted strings and braces; kind is 's', '{' or '}'."""
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            j, out = i + 1, []
+            while j < n and text[j] != '"':
+                if text[j] == "\\" and j + 1 < n:
+                    out.append({"n": "\n", "t": "\t"}.get(text[j + 1], text[j + 1]))
+                    j += 2
+                else:
+                    out.append(text[j])
+                    j += 1
+            yield ("s", i, j + 1, "".join(out))
+            i = j + 1
+        elif c in "{}":
+            yield (c, i, i + 1, c)
+            i += 1
+        elif text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                i += 1
+        else:
+            i += 1
+
+
+def _escape(value):
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _block(text, tokens, path, lo=0, hi=None):
+    """Finds the block reached by the key names in path: returns (content start, content end, tokens inside)."""
+    hi = len(tokens) if hi is None else hi
+    i = lo
+    while i < hi - 1:
+        if tokens[i][0] == "s" and tokens[i + 1][0] == "{" and tokens[i][3].lower() == path[0].lower():
+            depth, j = 1, i + 2
+            while j < hi and depth:
+                depth += (tokens[j][0] == "{") - (tokens[j][0] == "}")
+                j += 1
+            if len(path) == 1:
+                return tokens[i + 1][2], tokens[j - 1][1], (i + 2, j - 1)
+            found = _block(text, tokens, path[1:], i + 2, j - 1)
+            if found:
+                return found
+            i = j
+        elif tokens[i][0] == "{":
+            depth, j = 1, i + 1
+            while j < hi and depth:
+                depth += (tokens[j][0] == "{") - (tokens[j][0] == "}")
+                j += 1
+            i = j
+        else:
+            i += 1
+    return None
+
+
+def edit_launch_options(text, appid, change):
+    """Returns localconfig.vdf text with app appid's LaunchOptions replaced by change(old).
+    Only that value changes; everything else stays byte for byte. None if the app has no block yet."""
+    tokens = list(_tokens(text))
+    found = _block(text, tokens, ["UserLocalConfigStore", "Software", "Valve", "Steam", "apps", str(appid)])
+    if not found:
+        found = _block(text, tokens, ["UserLocalConfigStore", "Software", "Valve", "Steam", "Apps", str(appid)])
+    if not found:
+        return None
+    start, end, (lo, hi) = found
+    depth = 0
+    for i in range(lo, hi - 1):
+        kind = tokens[i][0]
+        if kind == "{":
+            depth += 1
+        elif kind == "}":
+            depth -= 1
+        elif (depth == 0 and kind == "s" and tokens[i][3].lower() == "launchoptions"
+              and tokens[i + 1][0] == "s"):
+            new = change(tokens[i + 1][3])
+            return text[:tokens[i + 1][1]] + '"%s"' % _escape(new) + text[tokens[i + 1][2]:]
+    new = change("")
+    line = text.rfind("\n", 0, end) + 1
+    return text[:line] + '\t\t\t\t\t\t"LaunchOptions"\t\t"%s"\n' % _escape(new) + text[line:]
+
+
+def wrapper_options(wrapper):
+    command = '"%s" %%command%%' % wrapper
+
+    def change(old):
+        if wrapper in old:
+            return old
+        if not old.strip():
+            return command
+        if "%command%" in old:
+            return old.replace("%command%", command, 1)
+        return command + " " + old
+    return change
+
+
+def unwrap_options(wrapper):
+    def change(old):
+        if wrapper not in old:
+            return old
+        new = old.replace('"%s" ' % wrapper, "").replace('"%s"' % wrapper, "")
+        return "" if new.strip() == "%command%" else new
+    return change
+
+
+def set_launch_options(config, change):
+    """Edits the game's LaunchOptions in localconfig.vdf (Steam must be closed). Returns a note."""
+    path = os.path.join(config, "localconfig.vdf")
+    if not os.path.exists(path):
+        return "no localconfig.vdf"
+    text = open(path, encoding="utf-8", errors="surrogateescape").read()
+    new = edit_launch_options(text, GAME_APPID, change)
+    if new is None:
+        return "no settings for Max Payne 2 yet (run the game once from Steam, then run this again)"
+    if new == text:
+        return "launch options already right"
+    shutil.copyfile(path, path + ".maxpayne2-install.bak")
+    with open(path + ".tmp", "w", encoding="utf-8", errors="surrogateescape") as f:
+        f.write(new)
+    os.replace(path + ".tmp", path)
+    return "launch options updated"
+
+
 # --- artwork ----------------------------------------------------------------------------
 
 def prepare_art(root, art_dir):
@@ -251,7 +380,7 @@ def update_config(config, uninstall):
             shutil.copyfile(os.path.join(HOME_DIR, "art", name), os.path.join(grid, pattern.format(id=appid)))
 
     if os.path.exists(vdf):
-        shutil.copyfile(vdf, vdf + ".bak")
+        shutil.copyfile(vdf, vdf + ".maxpayne2-install.bak")
     with open(vdf + ".tmp", "wb") as f:
         f.write(write_vdf(root) + b"\x08")
     os.replace(vdf + ".tmp", vdf)
@@ -259,11 +388,20 @@ def update_config(config, uninstall):
 
 
 def main():
+    global NAME, HOME_DIR, LAUNCHER
     parser = argparse.ArgumentParser(description="Add Max Payne 2 VR to the Steam library with its icon and artwork.")
     parser.add_argument("--art-dir", help="artwork made by make_art.py (capsule, header, hero, logo, icon)")
     parser.add_argument("--uninstall", action="store_true", help="remove the entry")
+    parser.add_argument("--name", help="library entry name (default %s)" % NAME)
+    parser.add_argument("--home-dir", help="folder for the entry's files (default %s)" % HOME_DIR)
+    parser.add_argument("--wrapper", help="launch wrapper to put in Max Payne 2's launch options")
     parser.add_argument("--yes", "-y", action="store_true", help="don't ask before closing Steam")
     args = parser.parse_args()
+    if args.name:
+        NAME = args.name
+    if args.home_dir:
+        HOME_DIR = os.path.abspath(os.path.expanduser(args.home_dir))
+        LAUNCHER = os.path.join(HOME_DIR, "start-max-payne-2-vr.sh")
 
     if game_running():
         sys.exit("Max Payne 2 is running. Quit it first.")
@@ -282,9 +420,12 @@ def main():
             found = update_config(config, args.uninstall)
             account = os.path.basename(os.path.dirname(config))
             if args.uninstall:
-                print("Steam account %s: %s" % (account, "removed Max Payne 2 VR" if found else "Max Payne 2 VR wasn't there"))
+                print("Steam account %s: %s" % (account, "removed " + NAME if found else NAME + " wasn't there"))
             else:
-                print("Steam account %s: %s Max Payne 2 VR" % (account, "updated" if found else "added"))
+                print("Steam account %s: %s %s" % (account, "updated" if found else "added", NAME))
+            if args.wrapper:
+                note = set_launch_options(config, unwrap_options(args.wrapper) if args.uninstall else wrapper_options(args.wrapper))
+                print("Steam account %s: %s" % (account, note))
     if args.uninstall and os.path.isdir(HOME_DIR):
         shutil.rmtree(HOME_DIR)
 
